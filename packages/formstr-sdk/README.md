@@ -148,8 +148,9 @@ feedback: "Great form!",
 });
 ```
 
-Signing Responses
-Default: Ephemeral Signer
+## Signing Responses
+
+### Default: Ephemeral Signer
 
 If no signer is provided, the SDK automatically:
 
@@ -159,13 +160,26 @@ Signs locally
 
 Publishes anonymously
 
-```
+```js
 await sdk.submit(form, values);
+```
 
-Custom Signer (e.g. NIP-07)
-const signer = async (event) => {
-return await window.nostr.signEvent(event);
+### Custom Signer (e.g. NIP-07)
+
+Provide a `FormsSigner` object with `getPublicKey`, `signEvent`,
+`nip44Encrypt`, and `nip44Decrypt` methods. For example, with a NIP-07
+extension that supports NIP-44:
+
+```js
+const signer = {
+  getPublicKey: () => window.nostr.getPublicKey(),
+  signEvent: (event) => window.nostr.signEvent(event),
+  nip44Encrypt: (pubkey, plaintext) =>
+    window.nostr.nip44.encrypt(pubkey, plaintext),
+  nip44Decrypt: (pubkey, ciphertext) =>
+    window.nostr.nip44.decrypt(pubkey, ciphertext),
 };
+
 sdk.attachSubmitListener(form, signer);
 ```
 
@@ -175,23 +189,28 @@ Or:
 await sdk.submit(form, values, signer);
 ```
 
-Events Published
+## Events Published
 
 Form responses are published as Nostr events:
 
-```
+```js
 {
-kind: 1069,
-tags: [
-["a", "30168:<formPubkey>:<formId>"],
-["response", "<fieldId>", "<value>", "{}"]
-]
+  kind: 1069,
+  tags: [["a", "30168:<formPubkey>:<formId>"]],
+  content: "<NIP-44 encrypted answers>"
+  // Other event fields include pubkey, created_at, id, and sig.
 }
 ```
 
-One response tag per field
+The encrypted content contains a JSON array with one response entry per field:
 
-Published to all relays specified in the form
+```json
+[["response", "<fieldId>", "<value>", "{}"]]
+```
+
+Answers are encrypted to the form's public key for both anonymous and custom
+signer submissions. The SDK attempts to publish to all relays specified in the
+form and reports an error if none accepts the event.
 
 ## Fetching Responses
 
