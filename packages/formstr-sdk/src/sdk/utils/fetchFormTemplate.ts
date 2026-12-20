@@ -77,7 +77,7 @@ const _doFetch = async (
   const relayTags = nostrEvent.tags.filter((t) => t[0] === "relay");
   const dTag = nostrEvent.tags.find((t) => t[0] === "d");
   if (!decryptedEvent)
-    throw Error(`Could not decrypt form with supplied keys: ${nkeys}`);
+    throw Error("Could not decrypt form with supplied keys");
   let decryptedTags: Tag[];
   try {
     decryptedTags = JSON.parse(decryptedEvent);
