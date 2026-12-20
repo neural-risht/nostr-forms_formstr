@@ -25,7 +25,10 @@ import {
   SectionBlock,
   Tag,
 } from "./types.js";
-import { fetchFormTemplate, getDefaultRelays } from "./utils/fetchFormTemplate.js";
+import {
+  fetchFormTemplate,
+  getDefaultRelays,
+} from "./utils/fetchFormTemplate.js";
 import { stripHtml } from "./utils/helper.js";
 import { decodeNKeys, encodeNKeys } from "./utils/nkeys.js";
 import { pool } from "./pool.js";
@@ -61,27 +64,27 @@ export class FormstrSDK {
     const formEl = document.getElementById(
       `form-${form.id}`,
     ) as HTMLFormElement;
-    if (!formEl)
-      return;
+    if (!formEl) return;
 
-    formEl.addEventListener("submit", async (e) => {
+    formEl.addEventListener("submit", (e) => {
       e.preventDefault(); // prevent page reload
+      void (async () => {
+        // Collect form values
+        const formData = new FormData(formEl);
+        const values: Record<string, any> = {};
+        formData.forEach((v, k) => (values[k] = v));
 
-      // Collect form values
-      const formData = new FormData(formEl);
-      const values: Record<string, any> = {};
-      formData.forEach((v, k) => (values[k] = v));
+        try {
+          const result = await this.submit(form, values, signer);
 
-      try {
-        const result = await this.submit(form, values, signer);
-
-        callbacks?.onSuccess?.({
-          event: result,
-          relays: form.relays,
-        });
-      } catch (err) {
-        callbacks?.onError?.(err);
-      }
+          callbacks?.onSuccess?.({
+            event: result,
+            relays: form.relays,
+          });
+        } catch (err) {
+          callbacks?.onError?.(err);
+        }
+      })();
     });
   }
 
@@ -128,7 +131,7 @@ export class FormstrSDK {
     const relays = relaysTag?.map((r) => r[1]) || [];
     const pubkey = raw.find((t) => t[0] === "pubkey")?.[1] || "";
     const formSettings: FormSettings = settingsTag
-      ? JSON.parse(settingsTag[1])
+      ? (JSON.parse(settingsTag[1]) as FormSettings)
       : {};
 
     const fields: Record<string, NormalizedField> = {};
@@ -144,13 +147,15 @@ export class FormstrSDK {
           type,
           labelHtml: label,
           options: optionsStr
-            ? JSON.parse(optionsStr).map((o: any[]) => ({
+            ? (JSON.parse(optionsStr) as string[][]).map((o) => ({
                 id: o[0],
                 labelHtml: stripHtml(o[1]),
-                config: o[2] ? JSON.parse(o[2]) : undefined,
+                config: o[2] ? (JSON.parse(o[2]) as unknown) : undefined,
               }))
             : undefined,
-          config: configStr ? JSON.parse(configStr) : {},
+          config: configStr
+            ? (JSON.parse(configStr) as NormalizedField["config"])
+            : {},
         };
 
         fieldOrder.push(fieldId);
@@ -251,7 +256,9 @@ export class FormstrSDK {
             <thead>
               <tr>
                 <th></th>
-                ${gridOptions.columns?.map((col) => `<th>${col[1]}</th>`).join("")}
+                ${gridOptions.columns
+                  ?.map((col) => `<th>${col[1]}</th>`)
+                  .join("")}
               </tr>
             </thead>
             <tbody>
@@ -287,7 +294,7 @@ export class FormstrSDK {
       return "";
     };
 
-    const renderBlock = (block: any) => {
+    const renderBlock = (block: FormBlock) => {
       if (block.type === "intro") {
         return `
         <section class="form-section form-intro">
@@ -320,7 +327,7 @@ export class FormstrSDK {
       return "";
     };
 
-    const bodyHtml = form.blocks?.map(renderBlock).join("\n");
+    const bodyHtml = form.blocks?.map(renderBlock).join("\n") ?? "undefined";
 
     // Neutral wrapper
     form.html = {
@@ -342,31 +349,40 @@ export class FormstrSDK {
   /** Submit response back to relays, NIP-44 encrypted to the form's pubkey */
   async submit(
     form: NormalizedForm,
-    values: Record<string, any>,
+    values: Record<string, unknown>,
     signer?: FormsSigner,
   ) {
-    const responseTags: Tag[] = Object.entries(values).map(([fieldId, value]) => {
-      const field = form.fields[fieldId];
-      if (field?.type === "grid") {
-        const jsonValue = typeof value === "string" ? value : JSON.stringify(value);
-        return ["response", fieldId, jsonValue, "{}"];
-      }
-      if (Array.isArray(value)) value = value.join(";");
-      return ["response", fieldId, value, "{}"];
-    });
+    const responseTags: Tag[] = Object.entries(values).map(
+      ([fieldId, value]) => {
+        const field = form.fields[fieldId];
+        if (field?.type === "grid") {
+          const jsonValue =
+            typeof value === "string" ? value : JSON.stringify(value);
+          return ["response", fieldId, jsonValue, "{}"];
+        }
+        if (Array.isArray(value)) value = value.join(";");
+        return ["response", fieldId, value as string, "{}"];
+      },
+    );
 
     let content: string;
     let signerFn: (event: EventTemplate) => Promise<Event>;
 
     if (signer) {
       // Identified submission: encrypt with the caller's NIP-44 key
-      content = await signer.nip44Encrypt(form.pubkey, JSON.stringify(responseTags));
+      content = await signer.nip44Encrypt(
+        form.pubkey,
+        JSON.stringify(responseTags),
+      );
       signerFn = (event) => signer.signEvent(event);
     } else {
       // Anonymous submission: ephemeral key used for both signing and encryption
       // so the form owner can derive the conversation key from the event pubkey
       const ephSk = generateSecretKey();
-      const conversationKey = nip44.v2.utils.getConversationKey(ephSk as unknown as string, form.pubkey);
+      const conversationKey = nip44.v2.utils.getConversationKey(
+        ephSk as unknown as string,
+        form.pubkey,
+      );
       content = nip44.v2.encrypt(JSON.stringify(responseTags), conversationKey);
       signerFn = (event) => Promise.resolve(finalizeEvent(event, ephSk));
     }
@@ -380,11 +396,9 @@ export class FormstrSDK {
     const signed = await signerFn(event);
     const acceptedRelays: string[] = [];
     await Promise.allSettled(
-      pool.publish(form.relays, signed).map((p, i) =>
-        p
-          .then(() => acceptedRelays.push(form.relays[i]))
-          .catch(() => {}),
-      ),
+      pool
+        .publish(form.relays, signed)
+        .map((p, i) => p.then(() => acceptedRelays.push(form.relays[i]))),
     );
     if (acceptedRelays.length === 0) {
       throw new Error(
@@ -423,12 +437,15 @@ export class FormstrSDK {
     if (options.encrypt !== false) {
       const viewKey = generateSecretKey();
       viewKeyHex = bytesToHex(viewKey);
-      const conversationKey = nip44.v2.utils.getConversationKey(signingKey as unknown as string, getPublicKey(viewKey));
-      content = nip44.v2.encrypt(JSON.stringify([["name", name], ...rawFields]), conversationKey);
-      tags = [
-        ["d", formId],
-        ...relays.map((r) => ["relay", r]),
-      ];
+      const conversationKey = nip44.v2.utils.getConversationKey(
+        signingKey as unknown as string,
+        getPublicKey(viewKey),
+      );
+      content = nip44.v2.encrypt(
+        JSON.stringify([["name", name], ...rawFields]),
+        conversationKey,
+      );
+      tags = [["d", formId], ...relays.map((r) => ["relay", r])];
     } else {
       content = "";
       tags = [
@@ -450,11 +467,13 @@ export class FormstrSDK {
     const signed = finalizeEvent(event, signingKey);
     const formRelays: RelayPublishResult = { accepted: [], rejected: [] };
     await Promise.allSettled(
-      pool.publish(relays, signed).map((p, i) =>
-        p
-          .then(() => formRelays.accepted.push(relays[i]))
-          .catch(() => formRelays.rejected.push(relays[i])),
-      ),
+      pool
+        .publish(relays, signed)
+        .map((p, i) =>
+          p
+            .then(() => formRelays.accepted.push(relays[i]))
+            .catch(() => formRelays.rejected.push(relays[i])),
+        ),
     );
 
     const naddr = nip19.naddrEncode({
@@ -467,15 +486,18 @@ export class FormstrSDK {
     let myFormsEvent: Event | undefined;
     let myFormsRelays: RelayPublishResult | undefined;
     if (options.signer) {
-      const secretData = viewKeyHex ? `${signingKeyHex}:${viewKeyHex}` : signingKeyHex;
+      const secretData = viewKeyHex
+        ? `${signingKeyHex}:${viewKeyHex}`
+        : signingKeyHex;
       try {
-        ({ event: myFormsEvent, relays: myFormsRelays } = await this.saveToMyForms(
-          formPubkey,
-          secretData,
-          formId,
-          relays,
-          options.signer,
-        ));
+        ({ event: myFormsEvent, relays: myFormsRelays } =
+          await this.saveToMyForms(
+            formPubkey,
+            secretData,
+            formId,
+            relays,
+            options.signer,
+          ));
       } catch {
         myFormsRelays = { accepted: [], rejected: relays };
       }
@@ -513,9 +535,22 @@ export class FormstrSDK {
     // The .catch keeps a failed write from permanently blocking the queue.
     const prev = this.myFormsWriteQueue.get(userPub) ?? Promise.resolve();
     const next = prev.then(() =>
-      this._writeToMyForms(userPub, formAuthorPub, formAuthorSecretHex, formId, relays, signer),
+      this._writeToMyForms(
+        userPub,
+        formAuthorPub,
+        formAuthorSecretHex,
+        formId,
+        relays,
+        signer,
+      ),
     );
-    this.myFormsWriteQueue.set(userPub, next.catch(() => {}) as Promise<void>);
+    this.myFormsWriteQueue.set(
+      userPub,
+      next.then(
+        () => undefined,
+        () => undefined,
+      ),
+    );
     return next;
   }
 
@@ -540,7 +575,7 @@ export class FormstrSDK {
     if (existing) {
       try {
         const decrypted = await signer.nip44Decrypt(userPub, existing.content);
-        forms = JSON.parse(decrypted);
+        forms = JSON.parse(decrypted) as Tag[];
       } catch {
         forms = [];
       }
@@ -560,7 +595,9 @@ export class FormstrSDK {
       content: encrypted,
     });
 
-    const publishResults = await Promise.allSettled(pool.publish(targetRelays, listEvent));
+    const publishResults = await Promise.allSettled(
+      pool.publish(targetRelays, listEvent),
+    );
     const relayResult: RelayPublishResult = { accepted: [], rejected: [] };
     publishResults.forEach((r, i) => {
       if (r.status === "fulfilled") relayResult.accepted.push(targetRelays[i]);
@@ -591,7 +628,7 @@ export class FormstrSDK {
     let entries: Tag[];
     try {
       const decrypted = await signer.nip44Decrypt(userPub, listEvent.content);
-      entries = JSON.parse(decrypted);
+      entries = JSON.parse(decrypted) as Tag[];
     } catch {
       return [];
     }
@@ -614,7 +651,9 @@ export class FormstrSDK {
       if (!formPubkey || !formId) continue;
 
       const event = formEvents.find(
-        (e) => e.pubkey === formPubkey && e.tags.some((t) => t[0] === "d" && t[1] === formId),
+        (e) =>
+          e.pubkey === formPubkey &&
+          e.tags.some((t) => t[0] === "d" && t[1] === formId),
       );
       if (!event) continue;
 
@@ -638,9 +677,18 @@ export class FormstrSDK {
       const keyObj: Record<string, string> = {};
       if (secretKey) keyObj.secretKey = secretKey;
       if (viewKey) keyObj.viewKey = viewKey;
-      const nkeys = Object.keys(keyObj).length > 0 ? encodeNKeys(keyObj) : undefined;
+      const nkeys =
+        Object.keys(keyObj).length > 0 ? encodeNKeys(keyObj) : undefined;
 
-      summaries.push({ naddr, formId, formPubkey, name, fieldCount, relay, nkeys });
+      summaries.push({
+        naddr,
+        formId,
+        formPubkey,
+        name,
+        fieldCount,
+        relay,
+        nkeys,
+      });
     }
 
     return summaries;
@@ -669,7 +717,10 @@ function formFieldToTag(field: FormField): Tag {
   const optionsJson = field.options?.length
     ? JSON.stringify(field.options.map((o) => [makeRandomId(4), o]))
     : "[]";
-  const config = JSON.stringify({ renderElement: field.type, required: field.required ?? false });
+  const config = JSON.stringify({
+    renderElement: field.type,
+    required: field.required ?? false,
+  });
   return ["field", id, primitive, field.label, optionsJson, config];
 }
 
@@ -697,7 +748,8 @@ function readResponseTags(event: Event, secretKey?: string): Tag[] | null {
 }
 
 function makeRandomId(length: number): string {
-  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  const chars =
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
   let result = "";
   for (let i = 0; i < length; i++) {
     result += chars.charAt(Math.floor(Math.random() * chars.length));
@@ -707,14 +759,14 @@ function makeRandomId(length: number): string {
 
 export function createEphemeralSigner() {
   const sk = generateSecretKey();
-  const pk = getPublicKey(sk);
-
-  return async (event: EventTemplate) => {
-    return finalizeEvent(
-      {
-        ...event,
-      },
-      sk,
+  return (event: EventTemplate) => {
+    return Promise.resolve().then(() =>
+      finalizeEvent(
+        {
+          ...event,
+        },
+        sk,
+      ),
     );
   };
 }

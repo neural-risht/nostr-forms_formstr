@@ -67,7 +67,9 @@ export interface FieldConfig {
 }
 
 export interface GridOptions {
-  columns: Array<[columnId: string, columnLabel: string, columnConfig?: string]>;
+  columns: Array<
+    [columnId: string, columnLabel: string, columnConfig?: string]
+  >;
   rows: Array<[rowId: string, rowLabel: string, rowConfig?: string]>;
 }
 
@@ -98,7 +100,9 @@ export type Tag = string[];
 
 export interface FormsSigner {
   getPublicKey(): Promise<string>;
-  signEvent(event: import("nostr-tools").EventTemplate): Promise<import("nostr-tools").Event>;
+  signEvent(
+    event: import("nostr-tools").EventTemplate,
+  ): Promise<import("nostr-tools").Event>;
   nip44Encrypt(pubkey: string, plaintext: string): Promise<string>;
   nip44Decrypt(pubkey: string, ciphertext: string): Promise<string>;
 }

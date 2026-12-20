@@ -11,12 +11,19 @@ export function validateResponse(
     if (field.type === "grid" && field.config.required) {
       const gridOptions = field.options as unknown as GridOptions;
       const responses = values[id]
-        ? (typeof values[id] === "string" ? JSON.parse(values[id] as string) : values[id])
+        ? typeof values[id] === "string"
+          ? (JSON.parse(values[id] as string) as Record<string, string>)
+          : values[id]
         : {};
 
       for (const [rowId] of gridOptions.rows) {
-        if (!responses[rowId] || responses[rowId] === "") {
-          throw new Error(`Required grid row missing: ${field.labelHtml} - ${rowId}`);
+        if (
+          !(responses as Record<string, string>)[rowId] ||
+          (responses as Record<string, string>)[rowId] === ""
+        ) {
+          throw new Error(
+            `Required grid row missing: ${field.labelHtml} - ${rowId}`,
+          );
         }
       }
     }

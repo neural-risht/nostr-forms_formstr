@@ -57,8 +57,8 @@ const _doFetch = async (
   const { pubkey, kind, identifier, relays } = nip19.decode(naddr)
     .data as AddressPointer;
 
-  let formIdPubkey = pubkey;
-  let relayList = relays?.length ? relays : getDefaultRelays();
+  const formIdPubkey = pubkey;
+  const relayList = relays?.length ? relays : getDefaultRelays();
   const filter = {
     kinds: [30168],
     authors: [formIdPubkey],
@@ -76,11 +76,10 @@ const _doFetch = async (
   const decryptedEvent = decryptFormEvent(nostrEvent, nkeys);
   const relayTags = nostrEvent.tags.filter((t) => t[0] === "relay");
   const dTag = nostrEvent.tags.find((t) => t[0] === "d");
-  if (!decryptedEvent)
-    throw Error("Could not decrypt form with supplied keys");
+  if (!decryptedEvent) throw Error("Could not decrypt form with supplied keys");
   let decryptedTags: Tag[];
   try {
-    decryptedTags = JSON.parse(decryptedEvent);
+    decryptedTags = JSON.parse(decryptedEvent) as Tag[];
   } catch {
     throw Error("Malformed Form Event, could not parse");
   }
