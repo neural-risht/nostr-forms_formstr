@@ -4,7 +4,7 @@
 
 A comprehensive implementation of **NIP-101: Forms on Nostr**, providing both a full-featured web application for creating and managing forms, and an embeddable SDK for integrating Nostr forms into any website.
 
-**Repository**: https://github.com/your-repo/nostr-forms
+**Repository**: https://github.com/formstr-hq/nostr-forms
 **NIP-101 PR**: https://github.com/nostr-protocol/nips/pull/1190
 **Status**: NIP-101 is currently a pull request awaiting final review
 
@@ -239,7 +239,6 @@ formstr-sdk/
 │   ├── FormstrSDK.ts              # Main SDK class
 │   ├── types.ts                   # TypeScript interfaces
 │   ├── pool.ts                    # Nostr relay pool
-│   ├── validateResponse.ts        # Response validation
 │   └── utils/
 │       ├── fetchFormTemplate.ts   # Fetch forms from relays
 │       ├── helper.ts              # Utility functions

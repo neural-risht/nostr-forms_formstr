@@ -165,7 +165,7 @@ export const EmbedWithSDKTab = ({
         <li>
           {t("builder.formDetails.sdk.docsIntro")}{" "}
           <Link
-            href="https://github.com/abh3po/nostr-forms/blob/master/packages/formstr-sdk/README.md"
+            href="https://github.com/formstr-hq/nostr-forms/blob/master/packages/formstr-sdk/README.md"
             target="_blank"
             rel="noreferrer"
           >

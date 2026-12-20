@@ -80,4 +80,4 @@ We may update these terms from time to time. Material changes will be posted her
 Have questions or concerns?
 
 - Nostr: `npub1qu7dsd44275lms4x9snnwvnnmgx926nsppmr7lcw9dlj36n4fltqgs7p98`
-- GitHub: [https://github.com/abh3po/nostr-forms](https://github.com/abh3po/nostr-forms)
+- GitHub: [https://github.com/formstr-hq/nostr-forms](https://github.com/formstr-hq/nostr-forms)

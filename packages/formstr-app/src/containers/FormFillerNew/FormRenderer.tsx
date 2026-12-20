@@ -498,7 +498,7 @@ export const FormRenderer: React.FC<FormRendererProps> = ({
             </Link>
             {!isMobile() && (
               <a
-                href="https://github.com/abhay-raizada/nostr-forms"
+                href="https://github.com/formstr-hq/nostr-forms"
                 className="foss-link"
               >
                 <Typography className="text-style">
